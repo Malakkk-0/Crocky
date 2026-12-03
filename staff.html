@@ -123,6 +123,13 @@ ul{margin:0;padding:0;list-style:none}
   background:var(--card);border:2px solid var(--line);border-radius:16px;
   padding:13px 16px;margin-bottom:9px;text-align:left;min-height:64px;
 }
+.erow{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.erow input{border:2px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-weight:700;background:#fff;color:var(--ink);min-width:0}
+.erow .en{flex:1 1 100%}
+.erow .ep{width:90px}
+.erow .eu{font-size:12px;font-weight:800;opacity:.6}
+.esave{border:0;background:var(--maroon);color:#FFF7EC;border-radius:12px;padding:10px 14px;font-weight:800;font-family:inherit}
+.erow .rowdel{padding:10px 12px}
 .trowwrap{display:flex;align-items:stretch;gap:8px}
 .trowwrap .trow{flex:1;min-width:0}
 .rowdel{flex:none;border:2px solid #b42318;background:#fff;color:#b42318;border-radius:14px;padding:0 12px;font-weight:800;font-size:13px;font-family:inherit}
@@ -365,7 +372,7 @@ var STUDIO = {
 };
 
 /* ---------------- catalogue (from the studio price lists) --------- */
-var CATALOGUE = [
+var DEFAULT_CATALOGUE = [
   { id:'mosaic', name:'Mosaic', short:'Mosaic', items:[
     { id:'m-shape',   name:'Mosaic shape',   price:350 },
     { id:'m-coaster', name:'Mosaic coaster', price:150 }
@@ -391,10 +398,15 @@ var CATALOGUE = [
   ]}
 ];
 
+var CATALOGUE = JSON.parse(JSON.stringify(DEFAULT_CATALOGUE));
 var ITEMS = {};
-CATALOGUE.forEach(function(c){
-  c.items.forEach(function(it){ ITEMS[it.id] = { id:it.id, name:it.name, price:it.price, cat:c.name }; });
-});
+function rebuildItems(){
+  ITEMS = {};
+  CATALOGUE.forEach(function(c){
+    c.items.forEach(function(it){ ITEMS[it.id] = { id:it.id, name:it.name, price:it.price, cat:c.name }; });
+  });
+}
+rebuildItems();
 
 /* ---------------- shared storage (Firestore) ---------------- */
 var firebaseConfig = {
@@ -412,7 +424,7 @@ var state = { tables:[], seq:1, staff:'' };
 try{ state.staff = localStorage.getItem(LS_STAFF) || ''; }catch(e){}
 function saveStaff(){ try{ localStorage.setItem(LS_STAFF, state.staff || ''); }catch(e){} }
 
-var db = null, tablesCol = null, counterRef = null;
+var db = null, tablesCol = null, counterRef = null, catRef = null;
 var conn = { loaded:false, fromCache:true, error:false, online:navigator.onLine !== false };
 try{
   firebase.initializeApp(firebaseConfig);
@@ -421,6 +433,7 @@ try{
   var root = db.collection('studios').doc(STUDIO_ID);
   tablesCol = root.collection('tables');
   counterRef = root.collection('meta').doc('receipts');
+  catRef = root.collection('meta').doc('catalogue');
 }catch(e){ db = null; conn.error = true; }
 
 function canWrite(){
@@ -444,8 +457,28 @@ function renderNet(){
 window.addEventListener('online', function(){ conn.online = true; renderNet(); });
 window.addEventListener('offline', function(){ conn.online = false; renderNet(); });
 
+function repaintSafe(){
+  var a = document.activeElement;
+  var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+  if(!((view.name === 'new' || view.name === 'edit') && typing)) paint();
+}
+function startCatalogueSync(){
+  catRef.onSnapshot(function(snap){
+    if(snap.exists && snap.data() && Array.isArray(snap.data().cats) && snap.data().cats.length){
+      CATALOGUE = snap.data().cats; rebuildItems(); repaintSafe();
+    } else if(!snap.metadata.fromCache){
+      /* first run: seed the shared catalogue from the built-in list, only if still missing */
+      db.runTransaction(function(tx){
+        return tx.get(catRef).then(function(d){
+          if(!d.exists) tx.set(catRef, { cats: DEFAULT_CATALOGUE });
+        });
+      }).catch(function(){});
+    }
+  }, function(){});
+}
 function startSync(){
   if(!db){ renderNet(); return; }
+  startCatalogueSync();
   tablesCol.onSnapshot({ includeMetadataChanges:true }, function(snap){
     conn.loaded = true; conn.error = false;
     conn.fromCache = snap.metadata.fromCache;
@@ -457,9 +490,7 @@ function startSync(){
     arr.sort(function(a,b){ return (a.openedAt||0) - (b.openedAt||0); });
     state.tables = arr;
     renderNet();
-    var a = document.activeElement;
-    var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
-    if(!(view.name === 'new' && typing)) paint();
+    repaintSafe();
   }, function(err){
     conn.error = true; conn.fromCache = true; renderNet();
   });
@@ -689,6 +720,7 @@ function paint(){
   else if(view.name === 'table') html = viewTable();
   else if(view.name === 'receipt') html = viewReceipt();
   else if(view.name === 'tables') html = viewTables();
+  else if(view.name === 'edit') html = viewEdit();
   else html = viewHome();
   app.innerHTML = html;
   window.scrollTo(0, y);
@@ -748,6 +780,7 @@ function viewHome(){
   h += '</div>';
 
   h += '<p class="footnote">Crocky staff pad · synced across phones</p>';
+  h += '<div style="text-align:center"><button class="linkbtn" data-act="edit">Edit prices &amp; items</button></div>';
   h += '</div>';
   return h;
 }
@@ -793,11 +826,11 @@ function viewTable(){
   h += '<nav class="tabs">';
   CATALOGUE.forEach(function(c){
     h += '<button class="tab' + (c.id === cat.id ? ' on' : '') + '" data-act="tab" data-val="' + c.id + '">'
-       + (c.short || c.name) + '</button>';
+       + esc(c.short || c.name) + '</button>';
   });
   h += '</nav>';
 
-  h += '<div class="cathead">' + cat.name + '</div>';
+  h += '<div class="cathead">' + esc(cat.name) + '</div>';
   if(cat.note) h += '<p class="catnote">' + cat.note + '</p>';
 
   h += '<div class="pagebody">';
@@ -806,7 +839,7 @@ function viewTable(){
     var line = null;
     for(var j=0;j<t.lines.length;j++){ if(t.lines[j].id === it.id) line = t.lines[j]; }
     h += '<button class="item" data-act="add" data-val="' + it.id + '">'
-       + '<span class="l"><span class="nm">' + it.name + '</span>'
+       + '<span class="l"><span class="nm">' + esc(it.name) + '</span>'
        + '<span class="pr">' + fmt(it.price) + ' EGP each</span></span>'
        + '<span class="right">' + (line ? '<span class="badge">×' + line.qty + '</span>' : '')
        + '<span class="plus">+</span></span>'
@@ -823,7 +856,7 @@ function viewTable(){
   } else {
     t.lines.forEach(function(l){
       h += '<button class="oline" data-act="review">'
-         + '<span class="onm">' + l.name + '</span>'
+         + '<span class="onm">' + esc(l.name) + '</span>'
          + '<span class="oq">×' + l.qty + '</span>'
          + '<span class="oamt">' + fmt(l.price * l.qty) + '</span>'
          + '</button>';
@@ -852,7 +885,7 @@ function sheetHTML(t){
   } else {
     t.lines.forEach(function(l){
       h += '<div class="cline">'
-         + '<div class="info"><b>' + l.name + '</b><span>' + fmt(l.price) + ' EGP each</span></div>'
+         + '<div class="info"><b>' + esc(l.name) + '</b><span>' + fmt(l.price) + ' EGP each</span></div>'
          + '<div class="stepper"><button data-act="q" data-val="' + l.id + '" data-delta="-1" aria-label="less">−</button>'
          + '<span class="q">' + l.qty + '</span>'
          + '<button data-act="q" data-val="' + l.id + '" data-delta="1" aria-label="more">+</button></div>'
@@ -881,7 +914,7 @@ function receiptHTML(t){
      + '</div>';
   h += '<div class="rlines">';
   t.lines.forEach(function(l){
-    h += '<div class="rline"><div><div class="n">' + l.name + '</div>'
+    h += '<div class="rline"><div><div class="n">' + esc(l.name) + '</div>'
        + '<div class="q">' + l.qty + ' × ' + fmt(l.price) + ' EGP</div></div>'
        + '<div class="a">' + fmt(l.price * l.qty) + '</div></div>';
   });
@@ -910,6 +943,117 @@ function viewReceipt(){
      + '</div>';
   h += '<p class="notice noprint">Show this to the customer, or tap Print and choose “Save as PDF” to send it.</p>';
   h += '<div class="noprint"><button class="delbtn" data-act="delete" data-id="' + t.id + '">Delete this table</button></div>';
+  h += '</div>';
+  return h;
+}
+
+/* ---------------- catalogue editor ---------------- */
+function cleanText(v, max){
+  return String(v||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0, max||40);
+}
+function editCatalogue(fn, okMsg){
+  if(!canWrite()) return;
+  db.runTransaction(function(tx){
+    return tx.get(catRef).then(function(d){
+      var cats = d.exists && d.data() && Array.isArray(d.data().cats) && d.data().cats.length
+        ? d.data().cats : JSON.parse(JSON.stringify(DEFAULT_CATALOGUE));
+      var r = fn(cats);
+      if(r === false) return false;
+      tx.set(catRef, { cats: cats });
+      return true;
+    });
+  }).then(function(ok){
+    if(ok === false) toast('Nothing changed'); else toast(okMsg || 'Saved');
+  }).catch(failed);
+}
+function findCat(cats, id){
+  for(var i=0;i<cats.length;i++){ if(cats[i].id === id) return cats[i]; }
+  return null;
+}
+function rowVal(id, field){
+  var el = document.querySelector('[data-row="' + id + '"][data-field="' + field + '"]');
+  return el ? el.value : '';
+}
+function saveItem(id){
+  var name = cleanText(rowVal(id,'name'));
+  var price = Math.round(Number(rowVal(id,'price')));
+  if(!name){ toast('The item needs a name'); return; }
+  if(!(price > 0 && price < 100000)){ toast('Enter a price in EGP, like 250'); return; }
+  editCatalogue(function(cats){
+    for(var i=0;i<cats.length;i++) for(var j=0;j<cats[i].items.length;j++){
+      if(cats[i].items[j].id === id){ cats[i].items[j].name = name; cats[i].items[j].price = price; return true; }
+    }
+    return false;
+  }, 'Saved. Past receipts keep their old name and price.');
+}
+function deleteItem(id){
+  var it = ITEMS[id];
+  if(!window.confirm('Remove "' + (it ? it.name : 'this item') + '" from the menu for everyone? Receipts already made keep it.')) return;
+  editCatalogue(function(cats){
+    for(var i=0;i<cats.length;i++) for(var j=0;j<cats[i].items.length;j++){
+      if(cats[i].items[j].id === id){ cats[i].items.splice(j,1); return true; }
+    }
+    return false;
+  }, 'Item removed');
+}
+function addNewItem(){
+  var name = cleanText(rowVal('new','name'));
+  var price = Math.round(Number(rowVal('new','price')));
+  if(!name){ toast('Give the new item a name'); return; }
+  if(!(price > 0 && price < 100000)){ toast('Enter a price in EGP, like 250'); return; }
+  var catId = view.editCat;
+  var nid = 'x-' + Date.now().toString(36) + Math.floor(Math.random()*1296).toString(36);
+  editCatalogue(function(cats){
+    var c = findCat(cats, catId); if(!c) return false;
+    c.items.push({ id:nid, name:name, price:price });
+    return true;
+  }, 'Item added');
+}
+function saveCat(){
+  var name = cleanText(rowVal('cat','name'), 30);
+  var short = cleanText(rowVal('cat','short'), 14);
+  if(!name){ toast('The category needs a name'); return; }
+  var catId = view.editCat;
+  editCatalogue(function(cats){
+    var c = findCat(cats, catId); if(!c) return false;
+    c.name = name; c.short = short || name;
+    return true;
+  }, 'Category saved');
+}
+function viewEdit(){
+  var cat = CATALOGUE[0];
+  for(var i=0;i<CATALOGUE.length;i++){ if(CATALOGUE[i].id === view.editCat) cat = CATALOGUE[i]; }
+  view.editCat = cat.id;
+  var h = '<div class="screen">';
+  h += '<div class="obar"><button class="iconbtn" data-act="home">\u2190</button>'
+     + '<div class="mid"><div class="nm">Edit menu</div><div class="sb">Changes show on every phone</div></div></div>';
+  h += '<nav class="tabs">';
+  CATALOGUE.forEach(function(c){
+    h += '<button class="tab' + (c.id === cat.id ? ' on' : '') + '" data-act="edittab" data-val="' + esc(c.id) + '">' + esc(c.short || c.name) + '</button>';
+  });
+  h += '</nav>';
+  h += '<div class="sect-head"><h2>Category</h2></div>';
+  h += '<div class="field"><label>Name</label><input data-row="cat" data-field="name" maxlength="30" value="' + esc(cat.name) + '" /></div>';
+  h += '<div class="field"><label>Tab label</label><input data-row="cat" data-field="short" maxlength="14" value="' + esc(cat.short || cat.name) + '" /></div>';
+  h += '<button class="btn btn-ghost" data-act="savecat">Save category</button>';
+  h += '<div class="sect-head" style="margin-top:22px"><h2>Items</h2></div>';
+  if(!cat.items.length) h += '<p class="hint">No items here yet.</p>';
+  cat.items.forEach(function(it){
+    h += '<div class="erow">'
+       + '<input class="en" data-row="' + esc(it.id) + '" data-field="name" maxlength="40" value="' + esc(it.name) + '" />'
+       + '<input class="ep" data-row="' + esc(it.id) + '" data-field="price" type="number" inputmode="numeric" min="1" value="' + esc(it.price) + '" />'
+       + '<span class="eu">EGP</span>'
+       + '<button class="esave" data-act="saveitem" data-id="' + esc(it.id) + '">Save</button>'
+       + '<button class="rowdel" data-act="delitem" data-id="' + esc(it.id) + '" aria-label="Remove item">Delete</button>'
+       + '</div>';
+  });
+  h += '<div class="sect-head" style="margin-top:22px"><h2>Add an item</h2></div>';
+  h += '<div class="erow">'
+     + '<input class="en" data-row="new" data-field="name" maxlength="40" placeholder="Item name" />'
+     + '<input class="ep" data-row="new" data-field="price" type="number" inputmode="numeric" min="1" placeholder="Price" />'
+     + '<span class="eu">EGP</span>'
+     + '<button class="esave" data-act="additem">Add</button></div>';
+  h += '<p class="footnote">Renaming or changing a price only affects new tables. Finished receipts keep what they were logged with.</p>';
   h += '</div>';
   return h;
 }
@@ -970,6 +1114,12 @@ document.addEventListener('click', function(e){
   else if(act === 'newfromreceipt'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'delete'){ deleteTable(id); }
   else if(act === 'delopen'){ deleteTable(id, true); }
+  else if(act === 'edit'){ view.name = 'edit'; view.editCat = view.tab; paint(); }
+  else if(act === 'edittab'){ view.editCat = val; paint(); }
+  else if(act === 'saveitem'){ saveItem(id); }
+  else if(act === 'delitem'){ deleteItem(id); }
+  else if(act === 'additem'){ addNewItem(); }
+  else if(act === 'savecat'){ saveCat(); }
 });
 
 document.addEventListener('input', function(e){

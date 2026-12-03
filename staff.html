@@ -422,13 +422,13 @@ function failed(e){ toast('Could not save. Check the connection and try again.')
 
 function renderNet(){
   var el = document.getElementById('net'); if(!el) return;
-  var cls = 'netbar', msg;
+  var cls = 'netbar', msg; el.style.display = '';
   if(!db){ cls += ' bad'; msg = 'Cannot reach the shared log. Reload with internet. Nothing can be saved.'; }
   else if(!conn.online){ cls += ' bad'; msg = 'Offline. Showing the last data. Changes cannot be saved until you reconnect.'; }
   else if(!conn.loaded){ cls += ' warn'; msg = 'Connecting to the shared log...'; }
   else if(conn.fromCache){ cls += ' warn'; msg = 'Connection lost. Showing the last data. Changes cannot be saved.'; }
   else if(conn.error){ cls += ' bad'; msg = 'Cannot read the shared log. Check the connection.'; }
-  else { msg = 'Live. All phones see the same tables.'; }
+  else { el.textContent = ''; el.style.display = 'none'; return; }
   el.className = cls + ' noprint'; el.textContent = msg;
 }
 window.addEventListener('online', function(){ conn.online = true; renderNet(); });

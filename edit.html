@@ -462,7 +462,7 @@ function renderPhotos() {
 
 async function loadCustomThumb(key) {
   try {
-    const snap = await getDoc(doc(db, "site", "images", key));
+    const snap = await getDoc(doc(db, "site_images", key));
     const d = snap.exists() ? snap.data().data : null;
     if (typeof d === "string" && d.indexOf("data:image/") === 0) photoRows[key].thumb.src = d;
   } catch (e) { /* thumbnail only */ }
@@ -750,7 +750,7 @@ async function uploadPhoto(key, file) {
     const res = await resizePhoto(file, function (msg) { setRow(key, "busy", msg); });
     await wait(30);
     setRow(key, "busy", "Saving photo\u2026");
-    await setDoc(doc(db, "site", "images", key), {
+    await setDoc(doc(db, "site_images", key), {
       data: res.data,
       width: res.w,
       height: res.h,
@@ -784,7 +784,7 @@ async function removePhoto(key) {
   r.remove.disabled = true;
   setRow(key, "busy", "Removing\u2026");
   try {
-    await deleteDoc(doc(db, "site", "images", key));
+    await deleteDoc(doc(db, "site_images", key));
     await markImage(key, false);
     delete customImages[key];
     r.thumb.src = THUMBS[key];

@@ -120,6 +120,10 @@ ul{margin:0;padding:0;list-style:none}
   background:var(--card);border:2px solid var(--line);border-radius:16px;
   padding:13px 16px;margin-bottom:9px;text-align:left;min-height:64px;
 }
+.trowwrap{display:flex;align-items:stretch;gap:8px}
+.trowwrap .trow{flex:1;min-width:0}
+.rowdel{flex:none;border:2px solid #b42318;background:#fff;color:#b42318;border-radius:14px;padding:0 12px;font-weight:800;font-size:13px;font-family:inherit}
+.rowdel:active{background:#fee2e2}
 .trow:active{background:#FBF2E1}
 .trow .l{display:flex;flex-direction:column;min-width:0}
 .trow .nm{font-weight:800;font-size:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -410,7 +414,7 @@ try{
   try{ db.settings({ experimentalAutoDetectLongPolling:true, merge:true }); }catch(e){}
   var root = db.collection('studios').doc(STUDIO_ID);
   tablesCol = root.collection('tables');
-  counterRef = root.collection('meta').doc('counter');
+  counterRef = root.collection('meta').doc('receipts');
 }catch(e){ db = null; conn.error = true; }
 
 function canWrite(){
@@ -514,31 +518,27 @@ function tableById(id){
 }
 
 /* ---------------- mutations ---------------- */
+var creating = false;
 function startTable(name, staff){
+  if(creating) return;   /* one deliberate action = one table */
   name = String(name||'').trim();
   staff = String(staff||'').trim();
   if(!name){ toast('Give the table a number or a name'); return; }
   if(!canWrite()) return;
+  creating = true;
+  setTimeout(function(){ creating = false; }, 4000);
   if(staff){ state.staff = staff; saveStaff(); }
   var id = 't' + Date.now() + Math.floor(Math.random()*1000);
   var ref = tablesCol.doc(id);
-  /* the receipt number comes from one shared counter, inside a transaction,
-     so two phones can never get the same number */
-  db.runTransaction(function(tx){
-    return tx.get(counterRef).then(function(c){
-      var n = c.exists && c.data().next ? c.data().next : 1;
-      tx.set(counterRef, { next: n + 1 });
-      var t = { no:n, name:name, staff:staff || state.staff || '', openedAt:Date.now(), closedAt:null, lines:[] };
-      tx.set(ref, t);
-      return t;
-    });
-  }).then(function(t){
+  var t = { no:0, name:name, staff:staff || state.staff || '', openedAt:Date.now(), closedAt:null, lines:[] };
+  /* receipt number is given when the table is finished, not now */
+  ref.set(t).then(function(){
     t.id = id;
     if(!tableById(id)) state.tables.push(t);
-    view.tableId = id; view.name = 'table'; view.tab = 'mosaic';
+    view.tableId = id; view.name = 'table'; view.tab = 'mosaic'; view.newName = '';
     paint();
     if(navigator.vibrate) navigator.vibrate(8);
-  }).catch(failed);
+  }).catch(function(e){ creating = false; failed(e); });
 }
 
 function mutateTable(id, fn, done){
@@ -592,25 +592,68 @@ function changeQty(itemId, delta){
 function finishTable(){
   var t = currentTable(); if(!t) return;
   if(t.lines.length === 0){ toast('Add at least one item first'); return; }
-  var id = t.id;
-  mutateTable(id, function(d){
-    if(d.lines.length === 0) return false;
-    if(!d.closedAt) d.closedAt = Date.now();
-  }, function(d){
+  if(!canWrite()) return;
+  var id = t.id, ref = tablesCol.doc(id);
+  var localNums = state.tables.filter(function(x){ return x.closedAt && x.no && x.id !== id; }).map(function(x){ return x.no; });
+  /* receipt number is taken inside a transaction */
+  db.runTransaction(function(tx){
+    return tx.get(ref).then(function(d){
+      if(!d.exists) throw new Error('gone');
+      var tb = d.data();
+      return tx.get(counterRef).then(function(c){
+        if(tb.closedAt) return tb;
+        if(tb.lines.length === 0) return null;
+        /* smallest positive number not used by any finished receipt.
+           The shared doc lists the numbers in use and is written on every finish,
+           so two phones finishing at once serialize and cannot pick the same number. */
+        var used = {};
+        ((c.exists && c.data().used) || []).forEach(function(n){ used[n] = 1; });
+        localNums.forEach(function(n){ used[n] = 1; });
+        var n = 1; while(used[n]) n++;
+        tb.no = n;
+        tb.closedAt = Date.now();
+        used[n] = 1;
+        tx.set(counterRef, { used: Object.keys(used).map(Number).sort(function(x,y){return x-y;}) });
+        tx.set(ref, tb);
+        return tb;
+      });
+    });
+  }).then(function(d){
     if(!d){ toast('Add at least one item first'); return; }
-    var local = tableById(id); if(local) local.closedAt = d.closedAt; 
+    var local = tableById(id); if(local){ local.closedAt = d.closedAt; local.no = d.no; }
     view.sheet = false; view.receiptId = id; view.name = 'receipt';
     paint();
     if(navigator.vibrate) navigator.vibrate([10,40,10]);
+  }).catch(function(e){
+    if(e && e.message === 'gone') toast('This table was deleted on another phone');
+    else failed(e);
   });
 }
 
-function deleteTable(id){
+function deleteTable(id, fromHome){
   if(!canWrite()) return;
-  if(!window.confirm('Delete this table from the log for everyone? It cannot be undone.')) return;
-  tablesCol.doc(id).delete().then(function(){
-    state.tables = state.tables.filter(function(t){ return t.id !== id; });
-    view.name = 'tables'; view.receiptId = null;
+  var t = tableById(id);
+  var isOpen = t && !t.closedAt;
+  var msg = isOpen
+    ? 'Delete this open table for everyone on every phone? It cannot be undone.'
+    : 'Delete this table from the log for everyone? It cannot be undone.';
+  if(!window.confirm(msg)) return;
+  var ref = tablesCol.doc(id);
+  var p = db.runTransaction(function(tx){
+    return tx.get(ref).then(function(d){
+      return tx.get(counterRef).then(function(c){
+        if(d.exists && d.data().closedAt && d.data().no && c.exists && Array.isArray(c.data().used)){
+          var no = d.data().no;
+          tx.set(counterRef, { used: c.data().used.filter(function(n){ return n !== no; }) });
+        }
+        tx.delete(ref);
+      });
+    });
+  });
+  p.then(function(){
+    state.tables = state.tables.filter(function(x){ return x.id !== id; });
+    if(view.name !== 'home'){ view.name = fromHome ? 'home' : 'tables'; }
+    view.receiptId = null;
     paint(); toast('Table deleted');
   }).catch(failed);
 }
@@ -649,11 +692,14 @@ function trowHTML(t, act){
   var total = tableTotal(t);
   var n = itemCount(t);
   var when = t.closedAt ? clock(t.closedAt) : 'open ' + clock(t.openedAt);
-  return '<button class="trow" data-act="' + (act||'open') + '" data-id="' + t.id + '">'
+  var row = '<button class="trow" data-act="' + (act||'open') + '" data-id="' + t.id + '">'
     + '<span class="l"><span class="nm">' + esc(dispName(t.name)) + '</span>'
-    + '<span class="mt">' + when + ' · ' + n + (n === 1 ? ' item' : ' items') + '</span></span>'
+    + '<span class="mt">' + when + ' \u00b7 ' + n + (n === 1 ? ' item' : ' items') + '</span></span>'
     + '<span class="tt">' + fmt(total) + '<small>EGP</small></span>'
     + '</button>';
+  if(t.closedAt) return row;
+  return '<div class="trowwrap">' + row
+    + '<button class="rowdel" data-act="delopen" data-id="' + t.id + '" aria-label="Delete this open table">Delete</button></div>';
 }
 
 function viewHome(){
@@ -904,7 +950,7 @@ document.addEventListener('click', function(e){
   if(act === 'new'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'home'){ view.name = 'home'; view.sheet = false; paint(); }
   else if(act === 'chip'){ view.newName = val; paint(); }
-  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value); }
+  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value); if(creating) el.disabled = true; }
   else if(act === 'open'){ view.tableId = id || (el.getAttribute('data-id')); view.name = 'table'; view.sheet = false; paint(); }
   else if(act === 'tab'){ view.tab = val; paint(); }
   else if(act === 'add'){ addItem(val); }
@@ -917,6 +963,7 @@ document.addEventListener('click', function(e){
   else if(act === 'print'){ window.print(); }
   else if(act === 'newfromreceipt'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'delete'){ deleteTable(id); }
+  else if(act === 'delopen'){ deleteTable(id, true); }
 });
 
 document.addEventListener('input', function(e){
@@ -931,6 +978,8 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('keydown', function(e){
   if(e.key === 'Enter' && e.target && (e.target.id === 'tname' || e.target.id === 'tstaff')){
+    e.preventDefault();
+    if(e.repeat) return;
     startTable((document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value);
   }
 });

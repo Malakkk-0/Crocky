@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Crocky Studio &middot; Edit prices</title>
+<style>
+:root{--maroon:#8b1a24;--maroon-d:#6a1019;--cream:#fdfbf2;--cream2:#f6f0dc;--blue:#cfe0ee;--sun:#f4dd8a;--ink:#3b1a1d}
+*{box-sizing:border-box;margin:0;padding:0}
+html{min-height:100%;background:var(--cream) repeating-linear-gradient(90deg,var(--blue) 0 26px,var(--cream) 26px 52px) fixed}
+body{font-family:"Nunito","Varela Round","Arial Rounded MT Bold","SF Pro Rounded",ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:transparent;line-height:1.5;min-height:100vh;padding:18px 0 60px}
+.wrap{width:min(760px,100% - 20px);margin:0 auto}
+.head{text-align:center;padding:6px 0 14px}
+.wordmark{font-weight:800;font-size:2rem;color:var(--maroon);letter-spacing:.01em}
+.wordmark .star{color:#e8c24a}
+.head .sub{letter-spacing:.22em;font-size:.72rem;color:#7a5a5c;font-weight:700;text-transform:uppercase}
+.card{background:var(--cream);border-radius:26px;box-shadow:0 8px 30px rgba(106,16,25,.12);padding:clamp(18px,4vw,32px);margin:14px auto}
+h1,h2,h3{font-weight:800;color:var(--maroon);letter-spacing:.01em}
+h1{font-size:1.5rem;margin-bottom:6px}
+h2{font-size:1.15rem;margin:26px 0 10px;display:flex;align-items:baseline;gap:8px}
+h2:first-of-type{margin-top:6px}
+h2 small{font-size:.72rem;font-weight:700;color:#7a5a5c;letter-spacing:.12em;text-transform:uppercase}
+.hint{color:#7a5a5c;font-size:.9rem;margin:6px 0 14px}
+label.f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+label.f > span{font-size:.82rem;font-weight:700;color:#6b4a4d}
+input[type=text],input[type=email],input[type=password],input[type=number]{
+  font:inherit;color:var(--ink);background:#fff;border:2px solid var(--blue);border-radius:14px;padding:11px 14px;width:100%;outline:none}
+input:focus{border-color:var(--maroon)}
+input.bad{border-color:#c0392b;background:#fff4f3}
+.btn{font:inherit;font-weight:800;color:#fff;background:var(--maroon);border:0;border-radius:999px;padding:13px 26px;cursor:pointer;box-shadow:0 4px 0 var(--maroon-d);transition:transform .08s}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 var(--maroon-d)}
+.btn[disabled]{opacity:.55;cursor:not-allowed;box-shadow:0 4px 0 rgba(106,16,25,.4)}
+.btn.small{padding:9px 18px;font-size:.9rem}
+.btn.ghost{background:transparent;color:var(--maroon);box-shadow:inset 0 0 0 2px var(--maroon)}
+.link{font:inherit;font-weight:700;color:var(--maroon);background:none;border:0;cursor:pointer;text-decoration:underline;padding:4px}
+.whoami{display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap;background:var(--cream2);border-radius:16px;padding:10px 14px;font-size:.9rem;font-weight:700;color:#6b4a4d}
+#signoutBtn{margin-left:auto}
+.warn{background:#fff3b0;border:2px dashed #c79a00;color:#5c4500;border-radius:14px;padding:10px 14px;font-size:.9rem;font-weight:700;margin-top:12px}
+.err{color:#a3202a;font-size:.9rem;font-weight:700;margin-top:10px;min-height:1.2em}
+.ok{color:#2e6a2a;font-weight:700}
+.group{border-top:1px dashed #e2d8bd;padding-top:4px;margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.money{position:relative}
+.money input{padding-right:52px}
+.money::after{content:"EGP";position:absolute;right:14px;bottom:12px;font-size:.75rem;font-weight:800;color:#a08b8d;letter-spacing:.08em}
+.savebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:26px;padding-top:18px;border-top:1px solid #e8dfc8}
+.status{font-size:.9rem;font-weight:700;color:#7a5a5c}
+details.editors{margin-top:24px;border-top:1px solid #e8dfc8;padding-top:16px}
+details.editors summary{cursor:pointer;font-weight:800;color:var(--maroon);font-size:1rem}
+#editorsList{margin:12px 0}
+#editorsList div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--cream2);border-radius:12px;padding:8px 12px;margin-bottom:8px;font-size:.92rem;word-break:break-all}
+.addrow{display:flex;gap:10px;align-items:stretch}
+.addrow input{flex:1}
+.hidden{display:none !important}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+footer{text-align:center;font-size:.78rem;color:#8a7476;padding-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="head">
+    <div class="wordmark">Crocky <span class="star">&#10022;</span></div>
+    <div class="sub">Prices &amp; opening hours</div>
+  </header>
+
+  <!-- ===== sign in ===== -->
+  <section class="card" id="signinCard">
+    <h1>Sign in</h1>
+    <p class="hint">Use your Crocky Studio account. Only accounts on the editor list can save changes.</p>
+    <form id="signinForm" novalidate>
+      <label class="f"><span>Email</span>
+        <input id="email" type="email" autocomplete="username" inputmode="email" required>
+      </label>
+      <label class="f"><span>Password</span>
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn" type="submit" id="signinBtn">Sign in</button>
+      <p class="err" id="signinErr" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- ===== editor ===== -->
+  <section class="card hidden" id="editorCard">
+    <div class="whoami">
+      <span>Signed in as <span id="whoEmail"></span></span>
+      <button class="link" id="signoutBtn" type="button">Sign out</button>
+    </div>
+    <div class="warn hidden" id="notEditor">This account isn&rsquo;t on the editor list, so it can&rsquo;t save. Open &ldquo;Who can edit&rdquo; below and ask an editor to add it.</div>
+
+    <h2>Opening hours</h2>
+    <label class="f"><span>Shown in &ldquo;Visit &amp; contact&rdquo;</span>
+      <input id="hours" type="text" maxlength="80" placeholder="Open daily 12pm - 10pm">
+    </label>
+
+    <h2>Prices <small>EGP</small></h2>
+    <div id="groups"></div>
+
+    <div class="savebar">
+      <button class="btn" id="saveBtn" type="button">Save changes</button>
+      <span class="status" id="saveStatus"></span>
+    </div>
+    <p class="hint">The public page shows the new values the next time it is opened or refreshed.</p>
+
+    <details class="editors" id="editorsBox">
+      <summary>Who can edit</summary>
+      <p class="hint">Only these email addresses can save changes. You cannot remove yourself.</p>
+      <div id="editorsList"></div>
+      <div class="addrow">
+        <input id="newEmail" type="email" placeholder="name@example.com" inputmode="email">
+        <button class="btn small" id="addEditorBtn" type="button">Add</button>
+      </div>
+      <p class="err" id="editorsErr" role="alert"></p>
+    </details>
+  </section>
+
+  <footer>Crocky Studio &middot; editor</footer>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+/* ---------- project ---------- */
+const firebaseConfig = {
+  apiKey: "AIzaSyAyXJ5UbpZAJYHiQbit_LV3MERdkjcxDJM",
+  authDomain: "crocky-5f95c.firebaseapp.com",
+  projectId: "crocky-5f95c",
+  storageBucket: "crocky-5f95c.firebasestorage.app",
+  messagingSenderId: "190573224712",
+  appId: "1:190573224712:web:bec95cdf2bdaf6a132c2bd"
+};
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db   = getFirestore(app);
+setPersistence(auth, browserLocalPersistence).catch(function(){});
+
+/* ---------- what she can edit ---------- */
+const DEFAULTS = {
+  mosaic_shapes: 350, mosaic_coaster: 150, pottery: 250, rhinestones: 400,
+  pet_small: 150, pet_medium: 200, pet_plate: 250,
+  mirror_round: 220, mirror_large: 270, mirror_wavy: 300, mirror_rect: 300, mirror_cloud: 320,
+  canvas_15x20: 180, canvas_20x20: 220, canvas_20x25: 250, canvas_25x25: 270
+};
+const DEFAULT_HOURS = "Open daily 12pm - 10pm";
+
+const GROUPS = [
+  { title: "Mosaic", items: [
+    ["mosaic_shapes",  "Shapes"],
+    ["mosaic_coaster", "Coaster"]
+  ]},
+  { title: "Pottery & Rhinestones", items: [
+    ["pottery",    "Pottery session"],
+    ["rhinestones", "Rhinestones"]
+  ]},
+  { title: "Pot Painting", items: [
+    ["pet_small",  "Small pots"],
+    ["pet_medium", "Medium pots"],
+    ["pet_plate",  "Plates"]
+  ]},
+  { title: "Mirror painting", items: [
+    ["mirror_round", "Round mirror"],
+    ["mirror_large", "Large round mirror"],
+    ["mirror_wavy",  "Wavy mirror"],
+    ["mirror_rect",  "Rectangle mirror"],
+    ["mirror_cloud", "Cloud mirror"]
+  ]},
+  { title: "Canvas painting", items: [
+    ["canvas_15x20", "Canvas 15 \u00d7 20 cm"],
+    ["canvas_20x20", "Canvas 20 \u00d7 20 cm"],
+    ["canvas_20x25", "Canvas 20 \u00d7 25 cm"],
+    ["canvas_25x25", "Canvas 25 \u00d7 25 cm"]
+  ]}
+];
+
+/* ---------- elements ---------- */
+const $ = function (id) { return document.getElementById(id); };
+const signinCard = $("signinCard"), editorCard = $("editorCard");
+const signinForm = $("signinForm"), signinBtn = $("signinBtn"), signinErr = $("signinErr");
+const emailEl = $("email"), passEl = $("password");
+const whoEmail = $("whoEmail"), notEditor = $("notEditor");
+const hoursEl = $("hours"), saveBtn = $("saveBtn"), saveStatus = $("saveStatus");
+const groupsEl = $("groups"), editorsList = $("editorsList"), newEmail = $("newEmail");
+const addEditorBtn = $("addEditorBtn"), editorsErr = $("editorsErr");
+
+/* build the price fields once */
+GROUPS.forEach(function (g) {
+  const box = document.createElement("div");
+  box.className = "group";
+  const h = document.createElement("h3");
+  h.textContent = g.title;
+  h.style.fontSize = ".95rem";
+  h.style.margin = "14px 0 8px";
+  box.appendChild(h);
+  const grid = document.createElement("div");
+  grid.className = "grid2";
+  g.items.forEach(function (it) {
+    const label = document.createElement("label");
+    label.className = "f money";
+    const span = document.createElement("span");
+    span.textContent = it[1];
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "1";
+    input.inputMode = "numeric";
+    input.id = "p_" + it[0];
+    input.dataset.key = it[0];
+    label.appendChild(span);
+    label.appendChild(input);
+    grid.appendChild(label);
+  });
+  box.appendChild(grid);
+  groupsEl.appendChild(box);
+});
+
+/* ---------- state ---------- */
+let currentUser = null;
+let allowed = false;
+let allowedEmails = [];
+
+function show(el, yes) { el.classList.toggle("hidden", !yes); }
+
+function setStatus(text, cls) {
+  saveStatus.textContent = text || "";
+  saveStatus.className = "status " + (cls || "");
+}
+
+function fillForm(prices, hours) {
+  Object.keys(DEFAULTS).forEach(function (k) {
+    const input = $("p_" + k);
+    const v = (prices && typeof prices[k] === "number") ? prices[k] : DEFAULTS[k];
+    input.value = String(v);
+    input.classList.remove("bad");
+  });
+  hoursEl.value = (typeof hours === "string" && hours.trim()) ? hours : DEFAULT_HOURS;
+}
+
+function renderEditors() {
+  editorsList.innerHTML = "";
+  if (!allowedEmails.length) {
+    const p = document.createElement("div");
+    p.textContent = "No editors listed yet.";
+    editorsList.appendChild(p);
+    return;
+  }
+  allowedEmails.forEach(function (mail) {
+    const row = document.createElement("div");
+    const span = document.createElement("span");
+    span.textContent = mail;
+    row.appendChild(span);
+    if (allowed && currentUser && mail !== String(currentUser.email || "").toLowerCase()) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "link";
+      b.textContent = "Remove";
+      b.onclick = function () { saveEditors(allowedEmails.filter(function (m) { return m !== mail; })); };
+      row.appendChild(b);
+    }
+    editorsList.appendChild(row);
+  });
+}
+
+/* ---------- load ---------- */
+async function loadContent() {
+  setStatus("Loading\u2026");
+  try {
+    const snap = await getDoc(doc(db, "site", "content"));
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      fillForm(d.prices, d.hours);
+      setStatus("Showing the saved values.");
+    } else {
+      fillForm(null, null);
+      setStatus("Nothing saved yet \u2014 these are the values currently on the site.");
+    }
+  } catch (e) {
+    fillForm(null, null);
+    setStatus("Could not load the saved values.", "err");
+  }
+}
+
+async function loadEditors() {
+  try {
+    const snap = await getDoc(doc(db, "site", "editors"));
+    const list = snap.exists() ? (snap.data().emails || []) : [];
+    allowedEmails = list.map(function (m) { return String(m).toLowerCase(); });
+  } catch (e) {
+    allowedEmails = [];
+  }
+  const me = currentUser ? String(currentUser.email || "").toLowerCase() : "";
+  allowed = !!me && allowedEmails.indexOf(me) !== -1;
+  show(notEditor, !allowed);
+  saveBtn.disabled = !allowed;
+  addEditorBtn.disabled = !allowed;
+  renderEditors();
+}
+
+/* ---------- auth ---------- */
+onAuthStateChanged(auth, async function (user) {
+  currentUser = user;
+  if (user) {
+    show(signinCard, false);
+    show(editorCard, true);
+    whoEmail.textContent = user.email || "";
+    passEl.value = "";
+    await Promise.all([loadContent(), loadEditors()]);
+  } else {
+    show(editorCard, false);
+    show(signinCard, true);
+    signinErr.textContent = "";
+  }
+});
+
+signinForm.addEventListener("submit", async function (ev) {
+  ev.preventDefault();
+  signinErr.textContent = "";
+  const mail = emailEl.value.trim();
+  const pass = passEl.value;
+  if (!mail || !pass) { signinErr.textContent = "Enter your email and password."; return; }
+  signinBtn.disabled = true;
+  signinBtn.innerHTML = '<span class="spin"></span>Signing in';
+  try {
+    await signInWithEmailAndPassword(auth, mail, pass);
+  } catch (e) {
+    signinErr.textContent = authMessage(e && e.code);
+  } finally {
+    signinBtn.disabled = false;
+    signinBtn.textContent = "Sign in";
+  }
+});
+
+$("signoutBtn").addEventListener("click", function () { signOut(auth); });
+
+function authMessage(code) {
+  switch (code) {
+    case "auth/invalid-email": return "That email address doesn\u2019t look right.";
+    case "auth/user-not-found":
+    case "auth/wrong-password":
+    case "auth/invalid-credential": return "Wrong email or password.";
+    case "auth/too-many-requests": return "Too many tries. Wait a minute and try again.";
+    case "auth/operation-not-allowed": return "Email sign-in isn\u2019t switched on in Firebase yet (Authentication \u2192 Sign-in method).";
+    case "auth/network-request-failed": return "No connection. Check the internet and try again.";
+    case "auth/unauthorized-domain": return "This web address isn\u2019t allowed for sign-in yet (Firebase \u2192 Authentication \u2192 Settings \u2192 Authorized domains).";
+    default: return "Could not sign in. " + (code || "");
+  }
+}
+
+/* ---------- save ---------- */
+saveBtn.addEventListener("click", async function () {
+  if (!allowed) return;
+  const prices = {};
+  let bad = null;
+  Object.keys(DEFAULTS).forEach(function (k) {
+    const input = $("p_" + k);
+    const raw = input.value.trim();
+    const n = Number(raw);
+    if (raw === "" || !isFinite(n) || n < 0 || Math.floor(n) !== n) {
+      input.classList.add("bad");
+      if (!bad) bad = input;
+      return;
+    }
+    input.classList.remove("bad");
+    prices[k] = n;
+  });
+  const hours = hoursEl.value.replace(/\s+/g, " ").trim();
+  if (bad) { bad.focus(); setStatus("Fill every price with a whole number.", "err"); return; }
+  if (!hours) { hoursEl.focus(); setStatus("Write the opening hours.", "err"); return; }
+
+  saveBtn.disabled = true;
+  saveBtn.innerHTML = '<span class="spin"></span>Saving';
+  try {
+    await setDoc(doc(db, "site", "content"), {
+      prices: prices,
+      hours: hours,
+      updatedAt: serverTimestamp(),
+      updatedBy: currentUser.email || ""
+    }, { merge: true });
+    const t = new Date();
+    setStatus("Saved at " + t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".", "ok");
+  } catch (e) {
+    const code = (e && e.code) || "";
+    setStatus(code === "permission-denied"
+      ? "This account isn\u2019t allowed to save. Check the editor list."
+      : "Could not save. Check the connection and try again.", "err");
+  } finally {
+    saveBtn.disabled = !allowed;
+    saveBtn.textContent = "Save changes";
+  }
+});
+
+/* ---------- editors ---------- */
+async function saveEditors(list) {
+  editorsErr.textContent = "";
+  addEditorBtn.disabled = true;
+  try {
+    await setDoc(doc(db, "site", "editors"), { emails: list }, { merge: true });
+    allowedEmails = list;
+    renderEditors();
+  } catch (e) {
+    editorsErr.textContent = "Could not change the list. You must stay on it yourself.";
+  } finally {
+    addEditorBtn.disabled = !allowed;
+  }
+}
+
+addEditorBtn.addEventListener("click", function () {
+  const mail = newEmail.value.trim().toLowerCase();
+  editorsErr.textContent = "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { editorsErr.textContent = "That email address doesn\u2019t look right."; return; }
+  if (allowedEmails.indexOf(mail) !== -1) { editorsErr.textContent = "Already on the list."; return; }
+  if (allowedEmails.length >= 20) { editorsErr.textContent = "The list is full."; return; }
+  newEmail.value = "";
+  saveEditors(allowedEmails.concat([mail]));
+});
+</script>
+</body>
+</html>

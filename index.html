@@ -7,10 +7,9 @@
 <meta name="description" content="Crocky Studio: mosaic, pottery, pot painting and mirror and canvas painting sessions. See prices and what's available.">
 <script>
 /* ============================================================
-   ✏️  عدّلي من هنا وبس
-   كل اللي في الموقع (أسعار، كلام، ألوان) موجود تحت ده.
-   غيّري الأرقام، أو الكلام اللي بين علامتين تنصيص "..."
-   ومتلمسيش أي حاجة تانية في الملف.
+   القيم اللي تحت دي هي الاحتياطية:
+   الموقع بيقرا الأسعار والمواعيد من الداتا المحفوظة،
+   ولو النت وقع أو الداتا مش موجودة بيستخدم اللي مكتوب هنا.
    ============================================================ */
 const CROCKY = {
   prices: {
@@ -241,6 +240,74 @@ h2::after{content:"\2726";color:#e8c24a;margin-inline-start:10px;font-size:.7em}
   var P=CROCKY.prices, T=CROCKY.texts;
   document.querySelectorAll('[data-p]').forEach(function(el){ if(P[el.dataset.p]!==undefined) el.textContent=P[el.dataset.p]; });
   document.querySelectorAll('[data-t]').forEach(function(el){ if(T[el.dataset.t]!==undefined) el.textContent=T[el.dataset.t]; });
+})();
+</script>
+<script>
+/* Live prices and opening hours, read from Firestore (site/content).
+   If the document is missing, the request fails or there is no network,
+   the values baked into this file stay exactly as they are. */
+(function(){
+  var KEY = "AIzaSyAyXJ5UbpZAJYHiQbit_LV3MERdkjcxDJM";
+  var DOC = "https://firestore.googleapis.com/v1/projects/crocky-5f95c/databases/(default)/documents/site/content?key=" + KEY;
+
+  function toNumber(v){
+    if (!v || typeof v !== "object") return null;
+    var n = null;
+    if (v.integerValue !== undefined) n = Number(v.integerValue);
+    else if (v.doubleValue !== undefined) n = Number(v.doubleValue);
+    else if (v.stringValue !== undefined) n = Number(String(v.stringValue).replace(/[^0-9.\-]/g, ""));
+    return (n !== null && isFinite(n)) ? n : null;
+  }
+  function toText(v){
+    return (v && typeof v === "object" && typeof v.stringValue === "string") ? v.stringValue : null;
+  }
+  function paint(){
+    var P = CROCKY.prices, T = CROCKY.texts, i, el, k;
+    var priced = document.querySelectorAll("[data-p]");
+    for (i = 0; i < priced.length; i++) {
+      el = priced[i]; k = el.getAttribute("data-p");
+      if (P[k] !== undefined) el.textContent = P[k];
+    }
+    var texted = document.querySelectorAll("[data-t]");
+    for (i = 0; i < texted.length; i++) {
+      el = texted[i]; k = el.getAttribute("data-t");
+      if (T[k] !== undefined) el.textContent = T[k];
+    }
+  }
+
+  var opts = { cache: "no-store", credentials: "omit" };
+  var timer = null;
+  if (typeof AbortController === "function") {
+    var ctl = new AbortController();
+    opts.signal = ctl.signal;
+    timer = setTimeout(function(){ ctl.abort(); }, 8000);
+  }
+  if (typeof fetch !== "function") return;
+
+  fetch(DOC, opts).then(function(res){
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }).then(function(doc){
+    var fields = (doc && doc.fields) || {};
+    var prices = (fields.prices && fields.prices.mapValue && fields.prices.mapValue.fields) || {};
+    var changed = false, k, n;
+    for (k in prices) {
+      if (!Object.prototype.hasOwnProperty.call(prices, k)) continue;
+      if (CROCKY.prices[k] === undefined) continue;
+      n = toNumber(prices[k]);
+      if (n !== null) { CROCKY.prices[k] = n; changed = true; }
+    }
+    var hours = toText(fields.hours);
+    if (hours && hours.replace(/\s+/g, " ") !== "") {
+      CROCKY.texts.hours = hours.replace(/\s+/g, " ").trim();
+      changed = true;
+    }
+    if (changed) paint();
+  }).catch(function(){
+    /* keep the baked-in values */
+  }).then(function(){
+    if (timer) clearTimeout(timer);
+  });
 })();
 </script>
 </body>

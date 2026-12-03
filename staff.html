@@ -742,8 +742,8 @@ function receiptHTML(t){
   h += '</div>';
   h += '<div class="rtotal"><span>Total</span><b>' + fmt(tableTotal(t)) + '<small>EGP</small></b></div>';
   h += '<div class="rfoot">'
-     + (STUDIO.address ? '<div>' + esc(STUDIO.address) + '</div>' : '<div><span class="ph">[Studio address]</span></div>')
-     + (STUDIO.phone ? '<div>' + esc(STUDIO.phone) + '</div>' : '<div><span class="ph">[Studio phone]</span></div>')
+     + (STUDIO.address ? '<div>' + esc(STUDIO.address) + '</div>' : '')
+     + (STUDIO.phone ? '<div>' + esc(STUDIO.phone) + '</div>' : '')
      + '<div class="thx">' + STUDIO.tagline + '</div>'
      + '</div>';
   h += '</div>';

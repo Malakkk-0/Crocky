@@ -421,7 +421,7 @@ function dayKey(ts){
   return d.getFullYear() + '-' + m + '-' + day;
 }
 function clock(ts){
-  return new Date(ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  var d = new Date(ts); var h = d.getHours(); var ap = h >= 12 ? 'PM' : 'AM'; var h12 = h % 12; if(h12 === 0) h12 = 12; return h12 + ':' + String(d.getMinutes()).padStart(2,'0') + ' ' + ap;
 }
 function dayLabel(key){
   if(key === dayKey(Date.now())) return 'Today';

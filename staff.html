@@ -447,7 +447,7 @@ function logoHTML(cls){
 }
 
 /* ---------------- view state (not saved) ---------------- */
-var view = { name:'home', tableId:null, receiptId:null, sheet:false, newName:'', tab:'mosaic' };
+var view = { name:'home', tableId:null, receiptId:null, sheet:false, newName:'', newStaff:'', tab:'mosaic' };
 
 function currentTable(){
   if(!view.tableId) return null;
@@ -467,13 +467,16 @@ function nextNo(){
   while(used[n]) n++;
   return n;
 }
-function startTable(name){
+function startTable(name, staff){
   name = String(name||'').trim();
+  staff = String(staff||'').trim();
   if(!name){ toast('Give the table a number or a name'); return; }
+  if(staff) state.staff = staff;
   var t = {
     id: 't' + Date.now() + Math.floor(Math.random()*1000),
     no: nextNo(),
     name: name,
+    staff: staff || state.staff || '',
     openedAt: Date.now(),
     closedAt: null,
     lines: []
@@ -627,6 +630,9 @@ function viewNew(){
   h += '<div class="field"><label>Table</label>'
      + '<input id="tname" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" '
      + 'placeholder="e.g. 4 or Sara" value="' + esc(view.newName) + '" /></div>';
+  h += '<div class="field"><label>Served by</label>'
+     + '<input id="tstaff" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" '
+     + 'placeholder="Your name" value="' + esc(view.newStaff || state.staff || '') + '" /></div>';
   h += '<div class="chips">';
   chips.forEach(function(c){
     h += '<button class="chip' + (view.newName === c ? ' on' : '') + '" data-act="chip" data-val="' + c + '">' + c + '</button>';
@@ -739,6 +745,7 @@ function receiptHTML(t){
      + '<div><span>Table</span><b>' + esc(t.name) + '</b></div>'
      + '<div><span>Date</span><b>' + fullStamp(t.closedAt || t.openedAt) + '</b></div>'
      + '<div><span>Receipt</span><b>#' + String(t.no || 0).padStart(4,'0') + '</b></div>'
+     + (t.staff ? '<div><span>By</span><b>' + esc(t.staff) + '</b></div>' : '')
      + '</div>';
   h += '<div class="rlines">';
   t.lines.forEach(function(l){
@@ -817,7 +824,7 @@ document.addEventListener('click', function(e){
   if(act === 'new'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'home'){ view.name = 'home'; view.sheet = false; paint(); }
   else if(act === 'chip'){ view.newName = val; paint(); }
-  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value); }
+  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value); }
   else if(act === 'open'){ view.tableId = id || (el.getAttribute('data-id')); view.name = 'table'; view.sheet = false; paint(); }
   else if(act === 'tab'){ view.tab = val; paint(); }
   else if(act === 'add'){ addItem(val); }
@@ -843,8 +850,8 @@ document.addEventListener('input', function(e){
 });
 
 document.addEventListener('keydown', function(e){
-  if(e.key === 'Enter' && e.target && e.target.id === 'tname'){
-    startTable(e.target.value);
+  if(e.key === 'Enter' && e.target && (e.target.id === 'tname' || e.target.id === 'tstaff')){
+    startTable((document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value);
   }
 });
 

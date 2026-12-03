@@ -460,12 +460,19 @@ function tableById(id){
 }
 
 /* ---------------- mutations ---------------- */
+function nextNo(){
+  var used = {};
+  state.tables.forEach(function(t){ if(t.no) used[t.no] = 1; });
+  var n = 1;
+  while(used[n]) n++;
+  return n;
+}
 function startTable(name){
   name = String(name||'').trim();
   if(!name){ toast('Give the table a number or a name'); return; }
   var t = {
     id: 't' + Date.now() + Math.floor(Math.random()*1000),
-    no: state.seq++,
+    no: nextNo(),
     name: name,
     openedAt: Date.now(),
     closedAt: null,

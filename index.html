@@ -256,7 +256,7 @@ h2::after{content:"\2726";color:#e8c24a;margin-inline-start:10px;font-size:.7em}
 <script>
 /* ------------------------------------------------------------------
    Live values from Firestore: site/content (prices, hours, texts,
-   December) and site/images (replaced photos).
+   December) and site_images (replaced photos).
    Every value below is already baked into this file. If a request
    fails, is slow, or the document is missing, the page keeps them.
    ------------------------------------------------------------------ */
@@ -384,7 +384,7 @@ h2::after{content:"\2726";color:#e8c24a;margin-inline-start:10px;font-size:.7em}
       }
     }
     function one(key, done){
-      fetch(BASE + "site/images/" + encodeURIComponent(key) + "?key=" + KEY, OPTS)
+      fetch(BASE + "site_images/" + encodeURIComponent(key) + "?key=" + KEY, OPTS)
         .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
         .then(function(d){
           var v = (d && d.fields && d.fields.data) ? str(d.fields.data) : null;

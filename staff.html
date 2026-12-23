@@ -331,6 +331,33 @@ ul{margin:0;padding:0;list-style:none}
 
 .footnote{text-align:center;font-size:11.5px;color:var(--muted);font-weight:700;padding:22px 0 6px;opacity:.8}
 
+/* already paid (deposit) */
+.paycard{margin-top:20px;background:var(--card);border:2px solid var(--line);border-radius:20px;padding:14px 16px 12px}
+.payhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.payhead h2{font-size:15px;opacity:.9}
+.payhead .hint{padding:0}
+.payfield{display:flex;align-items:center;justify-content:space-between;gap:12px;border:2px solid var(--line);border-radius:16px;background:#fff;padding:8px 12px}
+.payfield label{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:900;color:var(--maroon);opacity:.6}
+.payin{display:flex;align-items:center;gap:8px}
+.payin .cur{font-size:12px;font-weight:900;color:var(--muted)}
+.payin input{width:118px;border:0;background:transparent;text-align:right;font-family:inherit;font-size:24px;font-weight:900;color:var(--ink);outline:none;padding:2px 0}
+.payin input::placeholder{color:#C3AEAF}
+.paysum{margin-top:12px}
+.paysum div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0;font-size:13.5px}
+.paysum div span{color:var(--muted);font-weight:800}
+.paysum div b{font-weight:900;color:var(--ink)}
+.paysum div.due{border-top:2px dashed var(--line);margin-top:6px;padding-top:9px}
+.paysum div.due span{color:var(--maroon);font-weight:900}
+.paysum div.due b{color:var(--maroon);font-size:18px}
+.field .opt{text-transform:none;letter-spacing:0;opacity:.5;font-weight:800}
+.rpay{margin-top:10px}
+.rpay div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:13.5px}
+.rpay div span{color:var(--muted);font-weight:700}
+.rpay div b{font-weight:900;color:var(--ink)}
+.rpay div.due{margin-top:6px;padding-top:9px;border-top:2px dashed var(--line)}
+.rpay div.due span{color:var(--maroon);font-weight:900;letter-spacing:1.4px;text-transform:uppercase;font-size:11.5px}
+.rpay div.due b{color:var(--maroon);font-size:22px;letter-spacing:-.5px}
+
 /* print */
 .netbar{position:sticky;top:0;z-index:50;padding:7px 12px;font:600 13px/1.3 system-ui,sans-serif;text-align:center;color:#14532d;background:#dcfce7}
 .netbar.warn{color:#7c2d12;background:#ffedd5}
@@ -360,6 +387,11 @@ ul{margin:0;padding:0;list-style:none}
 /* ------------------------------------------------------------------
    Crocky Studio · Staff Pad
    Single file. Every phone on the link shares one live log (Firebase Firestore).
+
+   One optional field on a table, paidBefore (money the customer already paid,
+   like a deposit). A table saved before this field existed has none, and reads
+   as 0. staff-new.html is the same page kept as a fallback; the two share the
+   same data, and either one can be used.
 
    TO FILL IN BEFORE USING IT FOR REAL: the two lines below.
    Leave them empty and the receipt shows a dashed [placeholder].
@@ -460,6 +492,8 @@ window.addEventListener('offline', function(){ conn.online = false; renderNet();
 function repaintSafe(){
   var a = document.activeElement;
   var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+  var paying = a && a.getAttribute && a.getAttribute('data-paid');
+  if(paying) return;   /* never repaint under a finger typing the paid-before amount */
   if(!((view.name === 'new' || view.name === 'edit') && typing)) paint();
 }
 function startCatalogueSync(){
@@ -506,6 +540,19 @@ function esc(s){
 function tableTotal(t){
   return t.lines.reduce(function(sum,l){ return sum + (l.price * l.qty); }, 0);
 }
+/* Money the customer already paid before this visit. Missing, empty, junk or a
+   negative value all read as 0, so every table saved before this page existed
+   loads exactly as it did on staff.html. */
+function paidBefore(t){
+  var n = Number(t && t.paidBefore);
+  return (isFinite(n) && n > 0) ? n : 0;
+}
+function tableDue(t){
+  return tableTotal(t) - paidBefore(t);
+}
+function dueLabel(t){
+  return tableDue(t) < 0 ? 'Change to give back' : 'Still to pay';
+}
 function itemCount(t){
   return t.lines.reduce(function(sum,l){ return sum + l.qty; }, 0);
 }
@@ -542,7 +589,7 @@ function logoHTML(cls){
 }
 
 /* ---------------- view state (not saved) ---------------- */
-var view = { name:'home', tableId:null, receiptId:null, sheet:false, newName:'', newStaff:'', tab:'mosaic' };
+var view = { name:'home', tableId:null, receiptId:null, sheet:false, newName:'', newStaff:'', newPaid:'', tab:'mosaic' };
 
 function currentTable(){
   if(!view.tableId) return null;
@@ -556,10 +603,12 @@ function tableById(id){
 
 /* ---------------- mutations ---------------- */
 var creating = false;
-function startTable(name, staff){
+function startTable(name, staff, paid){
   if(creating) return;   /* one deliberate action = one table */
   name = String(name||'').trim();
   staff = String(staff||'').trim();
+  var paidN = Math.round(Number(paid) * 100) / 100;
+  if(!isFinite(paidN) || paidN < 0) paidN = 0;
   if(!name){ toast('Give the table a number or a name'); return; }
   if(!canWrite()) return;
   creating = true;
@@ -568,11 +617,14 @@ function startTable(name, staff){
   var id = 't' + Date.now() + Math.floor(Math.random()*1000);
   var ref = tablesCol.doc(id);
   var t = { no:0, name:name, staff:staff || state.staff || '', openedAt:Date.now(), closedAt:null, lines:[] };
+  /* only written when there is something to record, so a table started with
+     nothing paid is stored exactly as staff.html stores it */
+  if(paidN > 0) t.paidBefore = paidN;
   /* receipt number is given when the table is finished, not now */
   ref.set(t).then(function(){
     t.id = id;
     if(!tableById(id)) state.tables.push(t);
-    view.tableId = id; view.name = 'table'; view.tab = 'mosaic'; view.newName = '';
+    view.tableId = id; view.name = 'table'; view.tab = 'mosaic'; view.newName = ''; view.newPaid = '';
     paint();
     if(navigator.vibrate) navigator.vibrate(8);
   }).catch(function(e){ creating = false; failed(e); });
@@ -624,6 +676,23 @@ function changeQty(itemId, delta){
       }
     }
   }, function(){ if(navigator.vibrate) navigator.vibrate(5); });
+}
+
+/* Sets paidBefore on one open table. Only this field is touched: the write is a
+   read-modify-write of the same document inside a transaction, so lines, name,
+   staff and every other field stay as they are. */
+function setPaidBefore(id, raw){
+  var t = tableById(id); if(!t) return;
+  if(t.closedAt){ toast('This table is finished. Its receipt is already saved.'); paint(); return; }
+  var v = String(raw == null ? '' : raw).trim();
+  var n = v === '' ? 0 : Math.round(Number(v) * 100) / 100;
+  if(!isFinite(n) || n < 0){ toast('Enter what was already paid, like 500'); paint(); return; }
+  if(n === paidBefore(t)){ paint(); return; }
+  if(!canWrite()) return;
+  mutateTable(id, function(d){ d.paidBefore = n; }, function(){
+    toast(n > 0 ? 'Paid before: ' + fmt(n) + ' EGP' : 'Paid before cleared');
+    paint();
+  });
 }
 
 function finishTable(){
@@ -730,9 +799,13 @@ function trowHTML(t, act){
   var total = tableTotal(t);
   var n = itemCount(t);
   var when = t.closedAt ? clock(t.closedAt) : 'open ' + clock(t.openedAt);
+  var paid = paidBefore(t);
+  var payNote = paid
+    ? (t.closedAt ? ' \u00b7 paid ' + fmt(paid) + ' before' : ' \u00b7 ' + fmt(Math.max(0, total - paid)) + ' due')
+    : '';
   var row = '<button class="trow" data-act="' + (act||'open') + '" data-id="' + t.id + '">'
     + '<span class="l"><span class="nm">' + esc(dispName(t.name)) + '</span>'
-    + '<span class="mt">' + when + ' \u00b7 ' + n + (n === 1 ? ' item' : ' items') + '</span></span>'
+    + '<span class="mt">' + when + ' \u00b7 ' + n + (n === 1 ? ' item' : ' items') + payNote + '</span></span>'
     + '<span class="tt">' + fmt(total) + '<small>EGP</small></span>'
     + '</button>';
   if(t.closedAt) return row;
@@ -747,6 +820,7 @@ function viewHome(){
   var todayKey = dayKey(Date.now());
   var today = closed.filter(function(t){ return dayKey(t.closedAt) === todayKey; });
   var todayTotal = today.reduce(function(s,t){ return s + tableTotal(t); }, 0);
+  var todayPaid = today.reduce(function(s,t){ return s + paidBefore(t); }, 0);
 
   var h = '<div class="screen">';
   h += '<div class="brandbar">' + logoHTML('big') + '<span class="who">Staff</span></div>';
@@ -757,8 +831,11 @@ function viewHome(){
      + '<div class="sub">' + (today.length === 0
           ? 'No finished tables yet today'
           : 'from ' + today.length + ' finished table' + (today.length === 1 ? '' : 's'))
-     + (open.length ? ' · ' + open.length + ' open now' : '')
-     + '</div></div>';
+     + (open.length ? ' \u00b7 ' + open.length + ' open now' : '')
+     + '</div>'
+     + (todayPaid ? '<div class="sub">' + fmt(todayPaid) + ' EGP was paid before \u00b7 '
+          + fmt(todayTotal - todayPaid) + ' EGP taken today</div>' : '')
+     + '</div>';
 
   h += '<button class="btn btn-primary btn-new" data-act="new"><span class="plus">+</span> New table</button>';
 
@@ -798,6 +875,10 @@ function viewNew(){
   h += '<div class="field"><label>Served by</label>'
      + '<input id="tstaff" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" '
      + 'placeholder="Your name" value="' + esc(view.newStaff || state.staff || '') + '" /></div>';
+  h += '<div class="field"><label>Paid before <span class="opt">optional</span></label>'
+     + '<input id="tpaid" type="number" inputmode="decimal" min="0" step="1" placeholder="0" '
+     + 'value="' + esc(view.newPaid || '') + '" /></div>';
+  h += '<p class="hint">What the customer already paid, like a deposit for a booked session. Leave it empty if nothing is paid yet.</p>';
   h += '<div class="chips">';
   chips.forEach(function(c){
     h += '<button class="chip' + (view.newName === c ? ' on' : '') + '" data-act="chip" data-val="' + c + '">' + c + '</button>';
@@ -816,11 +897,14 @@ function viewTable(){
   for(var i=0;i<CATALOGUE.length;i++){ if(CATALOGUE[i].id === view.tab) cat = CATALOGUE[i]; }
   var total = tableTotal(t);
   var count = itemCount(t);
+  var paid = paidBefore(t);
+  var due = total - paid;
 
   var h = '<div class="screen">';
   h += '<div class="obar"><button class="iconbtn" data-act="home">←</button>'
      + '<div class="mid"><div class="nm">' + esc(dispName(t.name)) + '</div>'
      + '<div class="sb">' + (count ? count + (count === 1 ? ' item' : ' items') + ' · ' + fmt(total) + ' EGP' : 'no items yet')
+     + (paid ? ' · ' + fmt(Math.max(0, due)) + ' due' : '')
      + ' · started ' + clock(t.openedAt) + '</div></div></div>';
 
   h += '<nav class="tabs">';
@@ -862,11 +946,26 @@ function viewTable(){
          + '</button>';
     });
   }
-  h += '</div></div>';
+  h += '</div>';
+
+  h += '<div class="paycard">'
+     + '<div class="payhead"><h2>Already paid</h2><span class="hint">before this visit</span></div>'
+     + '<div class="payfield"><label for="paidbefore">Paid before</label>'
+     + '<div class="payin"><span class="cur">EGP</span>'
+     + '<input id="paidbefore" data-paid="1" data-id="' + t.id + '" type="number" inputmode="decimal" min="0" step="1" '
+     + 'placeholder="0" value="' + (paid ? esc(paid) : '') + '" /></div></div>'
+     + '<div class="paysum">'
+     + '<div><span>Total</span><b>' + fmt(total) + ' EGP</b></div>'
+     + '<div><span>Paid before</span><b>' + fmt(paid) + ' EGP</b></div>'
+     + '<div class="due"><span>' + dueLabel(t) + '</span><b>' + fmt(Math.abs(due)) + ' EGP</b></div>'
+     + '</div></div>';
+
+  h += '</div>';
 
   h += '<div class="cartbar"><div class="inner">'
      + '<div class="sum"><div class="c">' + count + (count === 1 ? ' item' : ' items') + '</div>'
-     + '<div class="t">' + fmt(total) + '<small>EGP</small></div></div>'
+     + '<div class="t">' + fmt(paid ? Math.max(0, due) : total) + '<small>EGP</small></div>'
+     + (paid ? '<div class="c">' + fmt(paid) + ' already paid</div>' : '') + '</div>'
      + '<button class="btn btn-primary" data-act="review">' + (count ? 'Review' : 'Items') + '</button>'
      + '</div></div>';
 
@@ -893,6 +992,14 @@ function sheetHTML(t){
          + '</div>';
     });
     h += '<div class="sheet-total"><span>Total</span><b>' + fmt(total) + ' EGP</b></div>';
+    var paidS = paidBefore(t);
+    if(paidS > 0){
+      var dueS = total - paidS;
+      h += '<div class="paysum" style="margin-top:-4px">'
+         + '<div><span>Paid before</span><b>' + fmt(paidS) + ' EGP</b></div>'
+         + '<div class="due"><span>' + dueLabel(t) + '</span><b>' + fmt(Math.abs(dueS)) + ' EGP</b></div>'
+         + '</div>';
+    }
   }
   if(t.lines.length){
     h += '<button class="btn btn-primary" data-act="finish">Finish &amp; show receipt</button>';
@@ -920,6 +1027,14 @@ function receiptHTML(t){
   });
   h += '</div>';
   h += '<div class="rtotal"><span>Total</span><b>' + fmt(tableTotal(t)) + '<small>EGP</small></b></div>';
+  var paidR = paidBefore(t);
+  if(paidR > 0){
+    var dueR = tableTotal(t) - paidR;
+    h += '<div class="rpay">'
+       + '<div><span>Paid before</span><b>' + fmt(paidR) + ' EGP</b></div>'
+       + '<div class="due"><span>' + dueLabel(t) + '</span><b>' + fmt(Math.abs(dueR)) + ' EGP</b></div>'
+       + '</div>';
+  }
   h += '<div class="rfoot">'
      + (STUDIO.address ? '<div>' + esc(STUDIO.address) + '</div>' : '')
      + (STUDIO.phone ? '<div>' + esc(STUDIO.phone) + '</div>' : '')
@@ -935,7 +1050,9 @@ function viewReceipt(){
   var h = '<div class="screen">';
   h += '<div class="obar noprint"><button class="iconbtn" data-act="tables">←</button>'
      + '<div class="mid"><div class="nm">Receipt</div>'
-     + '<div class="sb">' + esc(dispName(t.name)) + ' · ' + fmt(tableTotal(t)) + ' EGP</div></div></div>';
+     + '<div class="sb">' + esc(dispName(t.name)) + ' · '
+     + (paidBefore(t) ? fmt(Math.max(0, tableDue(t))) + ' EGP still to pay' : fmt(tableTotal(t)) + ' EGP')
+     + '</div></div></div>';
   h += '<div class="receipt-wrap">' + receiptHTML(t) + '</div>';
   h += '<div class="rafter noprint">'
      + '<button class="btn btn-primary" data-act="print">Print / PDF</button>'
@@ -1097,10 +1214,10 @@ document.addEventListener('click', function(e){
   var val = el.getAttribute('data-val');
   var id = el.getAttribute('data-id');
 
-  if(act === 'new'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
+  if(act === 'new'){ view.name = 'new'; view.newName = ''; view.newPaid = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'home'){ view.name = 'home'; view.sheet = false; paint(); }
   else if(act === 'chip'){ view.newName = val; paint(); }
-  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value); if(creating) el.disabled = true; }
+  else if(act === 'start'){ startTable(view.newName || (document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value, (document.getElementById('tpaid') || {}).value); if(creating) el.disabled = true; }
   else if(act === 'open'){ view.tableId = id || (el.getAttribute('data-id')); view.name = 'table'; view.sheet = false; paint(); }
   else if(act === 'tab'){ view.tab = val; paint(); }
   else if(act === 'add'){ addItem(val); }
@@ -1111,7 +1228,7 @@ document.addEventListener('click', function(e){
   else if(act === 'receipt'){ view.receiptId = id; view.name = 'receipt'; paint(); }
   else if(act === 'tables'){ view.name = 'tables'; paint(); }
   else if(act === 'print'){ window.print(); }
-  else if(act === 'newfromreceipt'){ view.name = 'new'; view.newName = ''; paint(); setTimeout(focusName, 60); }
+  else if(act === 'newfromreceipt'){ view.name = 'new'; view.newName = ''; view.newPaid = ''; paint(); setTimeout(focusName, 60); }
   else if(act === 'delete'){ deleteTable(id); }
   else if(act === 'delopen'){ deleteTable(id, true); }
   else if(act === 'edit'){ view.name = 'edit'; view.editCat = view.tab; paint(); }
@@ -1122,7 +1239,15 @@ document.addEventListener('click', function(e){
   else if(act === 'savecat'){ saveCat(); }
 });
 
+document.addEventListener('change', function(e){
+  var el = e.target;
+  if(el && el.getAttribute && el.getAttribute('data-paid')){
+    setPaidBefore(el.getAttribute('data-id'), el.value);
+  }
+});
+
 document.addEventListener('input', function(e){
+  if(e.target && e.target.id === 'tpaid'){ view.newPaid = e.target.value; }
   if(e.target && e.target.id === 'tname'){
     view.newName = e.target.value;
     var chips = document.querySelectorAll('.chip');
@@ -1133,10 +1258,13 @@ document.addEventListener('input', function(e){
 });
 
 document.addEventListener('keydown', function(e){
-  if(e.key === 'Enter' && e.target && (e.target.id === 'tname' || e.target.id === 'tstaff')){
+  if(e.key === 'Enter' && e.target && e.target.getAttribute && e.target.getAttribute('data-paid')){
+    e.preventDefault(); e.target.blur(); return;   /* blur fires change, which saves */
+  }
+  if(e.key === 'Enter' && e.target && (e.target.id === 'tname' || e.target.id === 'tstaff' || e.target.id === 'tpaid')){
     e.preventDefault();
     if(e.repeat) return;
-    startTable((document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value);
+    startTable((document.getElementById('tname') || {}).value, (document.getElementById('tstaff') || {}).value, (document.getElementById('tpaid') || {}).value);
   }
 });
 

@@ -594,6 +594,7 @@ function splitOf(list){
   list.forEach(function(t){ s[payOf(t) || 'none'] += takenNow(t); });
   return s;
 }
+function hasMethods(s){ return (s.cash + s.instapay) > 0; }
 function splitItems(s){
   var h = '<span><b>' + fmt(s.cash) + '</b> Cash</span>'
         + '<span><b>' + fmt(s.instapay) + '</b> InstaPay</span>';
@@ -905,7 +906,7 @@ function viewHome(){
      + '</div>'
      + (todayPaid ? '<div class="sub">' + fmt(todayPaid) + ' EGP was paid before \u00b7 '
           + fmt(todayTotal - todayPaid) + ' EGP taken today</div>' : '')
-     + (today.length ? '<div class="split"><span class="k">Taken today by</span>' + splitItems(todaySplit) + '</div>' : '')
+     + (hasMethods(todaySplit) ? '<div class="split"><span class="k">Taken today by</span>' + splitItems(todaySplit) + '</div>' : '')
      + '</div>';
 
   h += '<button class="btn btn-primary btn-new" data-act="new"><span class="plus">+</span> New table</button>';
@@ -1275,7 +1276,8 @@ function viewTables(){
       var sum = list.reduce(function(s,t){ return s + tableTotal(t); }, 0);
       h += '<div class="daygroup"><div class="dh"><span class="d">' + dayLabel(k) + '</span>'
          + '<span class="s">' + list.length + ' table' + (list.length === 1 ? '' : 's') + ' · ' + fmt(sum) + ' EGP</span></div>';
-      h += '<div class="split daysplit">' + splitItems(splitOf(list)) + '</div>';
+      var daySplit = splitOf(list);
+      if(hasMethods(daySplit)) h += '<div class="split daysplit">' + splitItems(daySplit) + '</div>';
       list.forEach(function(t){ h += trowHTML(t,'receipt'); });
       h += '</div>';
     });

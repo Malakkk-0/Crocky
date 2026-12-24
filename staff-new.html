@@ -358,6 +358,28 @@ ul{margin:0;padding:0;list-style:none}
 .rpay div.due span{color:var(--maroon);font-weight:900;letter-spacing:1.4px;text-transform:uppercase;font-size:11.5px}
 .rpay div.due b{color:var(--maroon);font-size:22px;letter-spacing:-.5px}
 
+/* payment method */
+.payseg{display:flex;gap:8px}
+.payseg .seg{
+  flex:1 1 0;min-height:48px;border-radius:14px;border:2px solid var(--line);background:#fff;
+  font-weight:900;font-size:15px;color:var(--maroon);
+  display:flex;align-items:center;justify-content:center;gap:7px;
+}
+.payseg .seg:active{background:var(--cream-2)}
+.payseg .seg.on{background:var(--maroon);border-color:var(--maroon);color:#FFF7EC;box-shadow:0 6px 14px rgba(122,27,46,.18)}
+.payseg .seg .dot{width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.4}
+.payseg .seg.on .dot{opacity:1}
+.sheet .payseg{margin:2px 0 12px}
+.payfix{margin-top:14px;background:var(--card);border:2px solid var(--line);border-radius:20px;padding:14px 16px 12px}
+.payfix .payhead{margin-bottom:10px}
+.split{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:10px;font-size:13px;font-weight:800;opacity:.92}
+.split span{white-space:nowrap}
+.split b{font-weight:900;letter-spacing:-.2px}
+.split .k{font-weight:800;opacity:.7;letter-spacing:.4px}
+.daycard .split{margin-top:11px;padding-top:11px;border-top:1px solid rgba(255,246,234,.22);font-size:13.5px}
+.daysplit{margin:0 0 6px;padding:0 4px;font-size:12.5px;color:var(--muted);font-weight:800;opacity:1}
+.daysplit b{color:var(--ink)}
+
 /* print */
 .netbar{position:sticky;top:0;z-index:50;padding:7px 12px;font:600 13px/1.3 system-ui,sans-serif;text-align:center;color:#14532d;background:#dcfce7}
 .netbar.warn{color:#7c2d12;background:#ffedd5}
@@ -385,14 +407,12 @@ ul{margin:0;padding:0;list-style:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* ------------------------------------------------------------------
-   Crocky Studio · Staff Pad — payments version (staff-new.html)
+   Crocky Studio · Staff Pad — fallback copy (staff-new.html)
    Single file. Every phone on the link shares one live log (Firebase Firestore).
 
-   This page is the payments build: same shared log as staff.html, plus one
-   extra optional field on a table, paidBefore (money the customer already
-   paid, like a deposit). Everything else is identical. staff.html is left
-   untouched and keeps working on the same data: a table without paidBefore
-   simply reads as 0 here, and staff.html ignores the field it does not know.
+   This is a copy of staff.html kept as a fallback link. The two share the
+   same data, so either one can be used; a table saved by the other page loads
+   here exactly as it was saved.
 
    TO FILL IN BEFORE USING IT FOR REAL: the two lines below.
    Leave them empty and the receipt shows a dashed [placeholder].
@@ -548,6 +568,37 @@ function paidBefore(t){
   var n = Number(t && t.paidBefore);
   return (isFinite(n) && n > 0) ? n : 0;
 }
+/* Payment method: 'cash' or 'instapay'. A table saved before this field existed
+   has none and reads as '' (shown as "not set"), so old receipts render exactly
+   as they did and their money is never counted under a guessed method. */
+var PAY_METHODS = [{ id:'cash', name:'Cash' }, { id:'instapay', name:'InstaPay' }];
+function payOf(t){
+  var p = t && t.pay;
+  return (p === 'cash' || p === 'instapay') ? p : '';
+}
+function payName(p){ return p === 'cash' ? 'Cash' : p === 'instapay' ? 'InstaPay' : ''; }
+function paySegHTML(t){
+  var cur = payOf(t), h = '<div class="payseg">';
+  PAY_METHODS.forEach(function(m){
+    h += '<button class="seg' + (cur === m.id ? ' on' : '') + '" data-act="pay" data-id="' + esc(t.id)
+       + '" data-val="' + m.id + '" aria-pressed="' + (cur === m.id ? 'true' : 'false') + '">'
+       + '<span class="dot"></span>' + m.name + '</button>';
+  });
+  return h + '</div>';
+}
+/* Money taken at the counter for one table: the total less what was paid before. */
+function takenNow(t){ return Math.max(0, tableTotal(t) - paidBefore(t)); }
+function splitOf(list){
+  var s = { cash:0, instapay:0, none:0 };
+  list.forEach(function(t){ s[payOf(t) || 'none'] += takenNow(t); });
+  return s;
+}
+function splitItems(s){
+  var h = '<span><b>' + fmt(s.cash) + '</b> Cash</span>'
+        + '<span><b>' + fmt(s.instapay) + '</b> InstaPay</span>';
+  if(s.none) h += '<span><b>' + fmt(s.none) + '</b> not set</span>';
+  return h;
+}
 function tableDue(t){
   return tableTotal(t) - paidBefore(t);
 }
@@ -696,9 +747,24 @@ function setPaidBefore(id, raw){
   });
 }
 
+/* Sets the payment method on one table. Works while the table is open and on a
+   finished receipt, so a wrong tap can be corrected; only the pay field is
+   touched, the lines, the receipt number and the times stay as they are. */
+function setPay(id, method){
+  if(method !== 'cash' && method !== 'instapay') return;
+  var t = tableById(id); if(!t) return;
+  if(payOf(t) === method){ paint(); return; }
+  if(!canWrite()) return;
+  mutateTable(id, function(d){ d.pay = method; }, function(){
+    toast('Payment: ' + payName(method));
+    paint();
+  });
+}
+
 function finishTable(){
   var t = currentTable(); if(!t) return;
   if(t.lines.length === 0){ toast('Add at least one item first'); return; }
+  if(!payOf(t)){ view.sheet = true; paint(); toast('Choose Cash or InstaPay first'); return; }
   if(!canWrite()) return;
   var id = t.id, ref = tablesCol.doc(id);
   var localNums = state.tables.filter(function(x){ return x.closedAt && x.no && x.id !== id; }).map(function(x){ return x.no; });
@@ -804,9 +870,10 @@ function trowHTML(t, act){
   var payNote = paid
     ? (t.closedAt ? ' \u00b7 paid ' + fmt(paid) + ' before' : ' \u00b7 ' + fmt(Math.max(0, total - paid)) + ' due')
     : '';
+  var methodNote = payOf(t) ? ' \u00b7 ' + payName(payOf(t)) : '';
   var row = '<button class="trow" data-act="' + (act||'open') + '" data-id="' + t.id + '">'
     + '<span class="l"><span class="nm">' + esc(dispName(t.name)) + '</span>'
-    + '<span class="mt">' + when + ' \u00b7 ' + n + (n === 1 ? ' item' : ' items') + payNote + '</span></span>'
+    + '<span class="mt">' + when + ' \u00b7 ' + n + (n === 1 ? ' item' : ' items') + methodNote + payNote + '</span></span>'
     + '<span class="tt">' + fmt(total) + '<small>EGP</small></span>'
     + '</button>';
   if(t.closedAt) return row;
@@ -822,6 +889,7 @@ function viewHome(){
   var today = closed.filter(function(t){ return dayKey(t.closedAt) === todayKey; });
   var todayTotal = today.reduce(function(s,t){ return s + tableTotal(t); }, 0);
   var todayPaid = today.reduce(function(s,t){ return s + paidBefore(t); }, 0);
+  var todaySplit = splitOf(today);
 
   var h = '<div class="screen">';
   h += '<div class="brandbar">' + logoHTML('big') + '<span class="who">Staff</span></div>';
@@ -836,6 +904,7 @@ function viewHome(){
      + '</div>'
      + (todayPaid ? '<div class="sub">' + fmt(todayPaid) + ' EGP was paid before \u00b7 '
           + fmt(todayTotal - todayPaid) + ' EGP taken today</div>' : '')
+     + (today.length ? '<div class="split"><span class="k">Taken today by</span>' + splitItems(todaySplit) + '</div>' : '')
      + '</div>';
 
   h += '<button class="btn btn-primary btn-new" data-act="new"><span class="plus">+</span> New table</button>';
@@ -950,7 +1019,9 @@ function viewTable(){
   h += '</div>';
 
   h += '<div class="paycard">'
-     + '<div class="payhead"><h2>Already paid</h2><span class="hint">before this visit</span></div>'
+     + '<div class="payhead"><h2>Payment</h2><span class="hint">cash or InstaPay</span></div>'
+     + paySegHTML(t)
+     + '<div class="payhead" style="margin-top:16px"><h2>Already paid</h2><span class="hint">before this visit</span></div>'
      + '<div class="payfield"><label for="paidbefore">Paid before</label>'
      + '<div class="payin"><span class="cur">EGP</span>'
      + '<input id="paidbefore" data-paid="1" data-id="' + t.id + '" type="number" inputmode="decimal" min="0" step="1" '
@@ -1003,6 +1074,9 @@ function sheetHTML(t){
     }
   }
   if(t.lines.length){
+    h += '<div class="payhead" style="margin-top:14px"><h2>Paid by</h2>'
+       + '<span class="hint">' + (payOf(t) ? 'cash or InstaPay' : 'choose one to finish') + '</span></div>'
+       + paySegHTML(t);
     h += '<button class="btn btn-primary" data-act="finish">Finish &amp; show receipt</button>';
   }
   h += '<button class="btn btn-ghost" data-act="closesheet">Back to items</button>';
@@ -1019,6 +1093,7 @@ function receiptHTML(t){
      + '<div><span>Date</span><b>' + fullStamp(t.closedAt || t.openedAt) + '</b></div>'
      + '<div><span>Receipt</span><b>#' + String(t.no || 0).padStart(4,'0') + '</b></div>'
      + (t.staff ? '<div><span>By</span><b>' + esc(t.staff) + '</b></div>' : '')
+     + (payOf(t) ? '<div><span>Paid by</span><b>' + payName(payOf(t)) + '</b></div>' : '')
      + '</div>';
   h += '<div class="rlines">';
   t.lines.forEach(function(l){
@@ -1055,6 +1130,9 @@ function viewReceipt(){
      + (paidBefore(t) ? fmt(Math.max(0, tableDue(t))) + ' EGP still to pay' : fmt(tableTotal(t)) + ' EGP')
      + '</div></div></div>';
   h += '<div class="receipt-wrap">' + receiptHTML(t) + '</div>';
+  h += '<div class="noprint payfix"><div class="payhead"><h2>Paid by</h2>'
+     + '<span class="hint">' + (payOf(t) ? 'tap to correct' : 'not set on this one') + '</span></div>'
+     + paySegHTML(t) + '</div>';
   h += '<div class="rafter noprint">'
      + '<button class="btn btn-primary" data-act="print">Print / PDF</button>'
      + '<button class="btn btn-ghost" data-act="newfromreceipt">New table</button>'
@@ -1196,6 +1274,7 @@ function viewTables(){
       var sum = list.reduce(function(s,t){ return s + tableTotal(t); }, 0);
       h += '<div class="daygroup"><div class="dh"><span class="d">' + dayLabel(k) + '</span>'
          + '<span class="s">' + list.length + ' table' + (list.length === 1 ? '' : 's') + ' · ' + fmt(sum) + ' EGP</span></div>';
+      h += '<div class="split daysplit">' + splitItems(splitOf(list)) + '</div>';
       list.forEach(function(t){ h += trowHTML(t,'receipt'); });
       h += '</div>';
     });
@@ -1226,6 +1305,7 @@ document.addEventListener('click', function(e){
   else if(act === 'review'){ view.sheet = true; paint(); }
   else if(act === 'closesheet'){ view.sheet = false; paint(); }
   else if(act === 'finish'){ finishTable(); }
+  else if(act === 'pay'){ setPay(id, val); }
   else if(act === 'receipt'){ view.receiptId = id; view.name = 'receipt'; paint(); }
   else if(act === 'tables'){ view.name = 'tables'; paint(); }
   else if(act === 'print'){ window.print(); }
